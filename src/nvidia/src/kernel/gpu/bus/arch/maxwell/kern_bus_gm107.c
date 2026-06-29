@@ -850,9 +850,16 @@ _kbusRequiresP2PMailboxBar1_GM107
 {
     KernelBif *pKernelBif = GPU_GET_KERNEL_BIF(pGpu);
 
-    return (pKernelBif->pcieP2PType != NV_REG_STR_RM_PCIEP2P_TYPE_BAR1)
-           &&
-           (!pKernelBif->getProperty(pKernelBif, PDB_PROP_KBIF_P2P_READS_DISABLED) ||
+    //
+    // Step 3 (consumer P2P): allocate the write-mailbox BAR1 region even when
+    // pcieP2PType == BAR1. NCCL's tensor-parallel allreduce uses the mailbox P2P
+    // path (CONNECTION_TYPE_PCIE -> kbusSetupMailboxAccess_GM200), which needs a
+    // valid writeMailboxBar1Addr. Stock-with-BAR1 leaves it unallocated, so the
+    // GM200 mailbox setup returns ~0ULL and NCCL hangs (kern_bus_gm200.c:89).
+    // The mailbox region is tiny (64KB/peer) and static BAR1 is unsupported on
+    // GA102 (256MB BAR1 < FB), so reserving it does not affect BAR1 P2P.
+    //
+    return (!pKernelBif->getProperty(pKernelBif, PDB_PROP_KBIF_P2P_READS_DISABLED) ||
             !pKernelBif->getProperty(pKernelBif, PDB_PROP_KBIF_P2P_WRITES_DISABLED))
            &&
            IS_GFID_PF(gfid)
